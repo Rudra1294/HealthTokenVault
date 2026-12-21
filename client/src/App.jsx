@@ -1,74 +1,88 @@
-import { useEffect, useState } from 'react';
-import { Activity, RefreshCw } from 'lucide-react';
-import api from './services/api.js';
+import { Navigate, Route, Routes, Link, useNavigate } from 'react-router-dom';
+import { LogOut, UserRound } from 'lucide-react';
+import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import Login from './pages/Login.jsx';
+import Register from './pages/Register.jsx';
+import ProtectedRoute from './routes/ProtectedRoute.jsx';
 
-const App = () => {
-  const [health, setHealth] = useState({ status: 'checking', message: 'Checking backend connection…' });
+const roleHomeRoutes = {
+  PATIENT: '/patient',
+  RECEPTIONIST: '/reception',
+  STAFF: '/staff',
+  ADMIN: '/admin',
+};
 
-  const checkHealth = async () => {
-    setHealth({ status: 'checking', message: 'Checking backend connection…' });
+const RoleHome = ({ title }) => {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
+  const handleLogout = async () => {
     try {
-      const { data } = await api.get('/health');
-      setHealth({
-        status: data?.success ? 'connected' : 'error',
-        message: data?.message || 'Backend responded with an unexpected status.',
-      });
-    } catch {
-      setHealth({
-        status: 'error',
-        message: 'Backend is unavailable. Check that the server is running.',
-      });
+      await logout();
+    } finally {
+      navigate('/login', { replace: true });
     }
   };
 
-  useEffect(() => {
-    checkHealth();
-  }, []);
-
-  const statusStyles = {
-    checking: 'bg-warning/10 text-warning',
-    connected: 'bg-success/10 text-success',
-    error: 'bg-error/10 text-error',
-  };
-
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-6 py-12 text-secondary">
-      <section className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm sm:p-10">
-        <div className="mb-8 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Activity aria-hidden="true" size={25} />
+    <main className="flex min-h-screen items-center justify-center bg-background px-5 py-10 text-secondary">
+      <section className="w-full max-w-xl rounded-2xl border border-slate-200 bg-cards p-8 shadow-sm sm:p-10">
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <UserRound aria-hidden="true" size={24} />
         </div>
-        <p className="mb-2 text-sm font-semibold uppercase tracking-[0.16em] text-primary">
-          Clinic queue management
-        </p>
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">HealthTokenVault</h1>
-        <p className="mt-3 leading-6 text-slate-600">
-          A simple, reliable way to keep clinic queues moving.
-        </p>
-
-        <div className="mt-8 rounded-xl border border-slate-200 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-semibold">Backend status</h2>
-            <span className={`rounded-full px-3 py-1 text-sm font-medium ${statusStyles[health.status]}`}>
-              {health.status === 'connected' ? 'Connected' : health.status === 'checking' ? 'Checking' : 'Unavailable'}
-            </span>
-          </div>
-          <p className="mt-3 text-sm leading-5 text-slate-600" role="status" aria-live="polite">
-            {health.message}
-          </p>
-          <button
-            type="button"
-            onClick={checkHealth}
-            disabled={health.status === 'checking'}
-            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
-          >
-            <RefreshCw aria-hidden="true" size={16} className={health.status === 'checking' ? 'animate-spin' : ''} />
-            Check connection
-          </button>
+        <p className="mt-6 text-sm font-semibold uppercase tracking-[0.14em] text-primary">HealthTokenVault</p>
+        <h1 className="mt-2 text-3xl font-bold">{title}</h1>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <span className="font-medium">{user.name}</span>
+          <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold tracking-wide text-primary">
+            {user.role}
+          </span>
         </div>
+        <p className="mt-4 text-sm text-slate-600">Your dashboard is ready. Queue tools will appear here.</p>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="mt-8 inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+        >
+          <LogOut aria-hidden="true" size={17} />
+          Log out
+        </button>
       </section>
     </main>
   );
 };
+
+const PublicDisplay = () => (
+  <main className="flex min-h-screen items-center justify-center bg-background px-5 py-10 text-secondary">
+    <section className="w-full max-w-xl rounded-2xl border border-slate-200 bg-cards p-8 text-center shadow-sm sm:p-10">
+      <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary">HealthTokenVault</p>
+      <h1 className="mt-3 text-3xl font-bold">Public display</h1>
+      <p className="mt-3 text-slate-600">Queue display will be available here.</p>
+      <Link to="/login" className="mt-6 inline-block font-semibold text-primary hover:underline">Staff sign in</Link>
+    </section>
+  </main>
+);
+
+const AppRoutes = () => (
+  <Routes>
+    <Route path="/" element={<Navigate to="/login" replace />} />
+    <Route path="/login" element={<Login />} />
+    <Route path="/register" element={<Register />} />
+    <Route path="/display" element={<PublicDisplay />} />
+    <Route element={<ProtectedRoute />}>
+      <Route path="/patient" element={<RoleHome title="Patient dashboard" />} />
+      <Route path="/reception" element={<RoleHome title="Reception dashboard" />} />
+      <Route path="/staff" element={<RoleHome title="Staff dashboard" />} />
+      <Route path="/admin" element={<RoleHome title="Admin dashboard" />} />
+    </Route>
+    <Route path="*" element={<Navigate to="/login" replace />} />
+  </Routes>
+);
+
+const App = () => (
+  <AuthProvider>
+    <AppRoutes />
+  </AuthProvider>
+);
 
 export default App;
