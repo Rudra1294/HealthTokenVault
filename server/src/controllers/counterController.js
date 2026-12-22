@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Counter from '../models/Counter.js';
 import Department from '../models/Department.js';
 import User from '../models/User.js';
+import { emitCounterUpdated, emitQueueUpdated } from '../config/socket.js';
 
 const validateAssignments = async ({ departmentId, assignedStaffId, excludeCounterId }) => {
   if (departmentId && !await Department.exists({ _id: departmentId })) {
@@ -112,6 +113,16 @@ const updateCounter = async (req, res, next) => {
       { path: 'departmentId', select: 'name code' },
       { path: 'assignedStaffId', select: 'name email role' },
     ]);
+    const eventPayload = {
+      eventType: 'COUNTER_UPDATED',
+      departmentId: currentCounter.departmentId,
+      ticketId: null,
+      tokenNumber: null,
+      status: null,
+      counterId: currentCounter._id,
+    };
+    emitCounterUpdated(currentCounter.departmentId, currentCounter._id, eventPayload);
+    emitQueueUpdated(currentCounter.departmentId, eventPayload);
     res.status(200).json({
       success: true,
       message: 'Counter updated successfully.',
@@ -146,6 +157,16 @@ const updateAvailability = async (req, res, next) => {
 
     counter.isAvailable = req.body.isAvailable;
     await counter.save();
+    const eventPayload = {
+      eventType: 'COUNTER_AVAILABILITY_UPDATED',
+      departmentId: counter.departmentId,
+      ticketId: null,
+      tokenNumber: null,
+      status: null,
+      counterId: counter._id,
+    };
+    emitCounterUpdated(counter.departmentId, counter._id, eventPayload);
+    emitQueueUpdated(counter.departmentId, eventPayload);
     res.status(200).json({
       success: true,
       message: 'Counter availability updated successfully.',

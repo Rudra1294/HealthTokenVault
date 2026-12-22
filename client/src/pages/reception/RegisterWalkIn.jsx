@@ -22,10 +22,19 @@ const RegisterWalkIn = () => {
     setError('');
     setSubmitting(true);
     try {
-      const ticket = await createTicket({ ...form, entryMethod: 'RECEPTION' });
+      const { departmentId, patientName, patientPhone } = form;
+      const trimmedPhone = patientPhone.trim();
+      const payload = {
+        departmentId,
+        patientName: patientName.trim(),
+        entryMethod: 'RECEPTION',
+        ...(trimmedPhone ? { patientPhone: trimmedPhone } : {}),
+      };
+
+      const ticket = await createTicket(payload);
       setGenerated({
         ...ticket,
-        departmentName: departments.find((department) => department._id === form.departmentId)?.name,
+        departmentName: departments.find((department) => department._id === departmentId)?.name,
       });
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to register walk-in.');

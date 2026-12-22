@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Ticket from '../models/Ticket.js';
 import QueueEvent from '../models/QueueEvent.js';
 import { generateToken } from '../services/tokenService.js';
+import { emitQueueUpdated, emitTicketUpdated } from '../config/socket.js';
 
 const createTicket = async (req, res, next) => {
   try {
@@ -137,6 +138,16 @@ const cancelTicket = async (req, res, next) => {
       performedBy: req.user._id,
       counterId: ticket.counterId,
     });
+    const eventPayload = {
+      eventType: 'TOKEN_CANCELLED',
+      departmentId: ticket.departmentId,
+      ticketId: ticket._id,
+      tokenNumber: ticket.tokenNumber,
+      status: 'CANCELLED',
+      counterId: ticket.counterId,
+    };
+    emitQueueUpdated(ticket.departmentId, eventPayload);
+    emitTicketUpdated(ticket._id, eventPayload);
 
     res.status(200).json({
       success: true,

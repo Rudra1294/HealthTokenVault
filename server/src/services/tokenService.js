@@ -3,6 +3,7 @@ import QueueSequence from '../models/QueueSequence.js';
 import Ticket from '../models/Ticket.js';
 import Counter from '../models/Counter.js';
 import QueueEvent from '../models/QueueEvent.js';
+import { emitQueueUpdated, emitTicketUpdated } from '../config/socket.js';
 
 const getTodayQueueDate = () => {
   const now = new Date();
@@ -69,6 +70,17 @@ const generateToken = async ({ departmentId, patientName, patientPhone, entryMet
   });
 
   const ticketDetails = ticket.toObject();
+  const eventPayload = {
+    eventType: 'TOKEN_GENERATED',
+    departmentId: department._id,
+    ticketId: ticket._id,
+    tokenNumber: ticket.tokenNumber,
+    status: 'WAITING',
+    counterId: null,
+  };
+  emitQueueUpdated(department._id, eventPayload);
+  emitTicketUpdated(ticket._id, eventPayload);
+
   return {
     ...ticketDetails,
     queuePosition: patientsAhead + 1,

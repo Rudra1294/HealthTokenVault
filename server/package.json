@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.9",
+    "socket.io-client": "^4.8.1",
     "supertest": "^7.0.0",
     "vitest": "^2.1.8"
   }

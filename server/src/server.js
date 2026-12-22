@@ -2,14 +2,14 @@ import 'dotenv/config';
 import { createServer } from 'node:http';
 import app from './app.js';
 import connectDB from './config/db.js';
-import attachSocket from './config/socket.js';
+import { initSocket } from './config/socket.js';
 
 const startServer = async () => {
   try {
     await connectDB();
 
     const httpServer = createServer(app);
-    attachSocket(httpServer);
+    initSocket(httpServer);
 
     const port = Number(process.env.PORT) || 5000;
     httpServer.listen(port, () => {

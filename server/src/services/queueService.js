@@ -2,6 +2,7 @@ import Counter from '../models/Counter.js';
 import Ticket from '../models/Ticket.js';
 import QueueEvent from '../models/QueueEvent.js';
 import { getTodayQueueDate } from './tokenService.js';
+import { emitQueueUpdated, emitTicketUpdated } from '../config/socket.js';
 
 const queueError = (statusCode, message) => {
   const error = new Error(message);
@@ -58,6 +59,16 @@ const callNextPatient = async ({ counterId, staffUser }) => {
     performedBy: staffUser._id,
     counterId: counter._id,
   });
+  const eventPayload = {
+    eventType: 'QUEUE_CALLED',
+    departmentId: counter.departmentId,
+    ticketId: ticket._id,
+    tokenNumber: ticket.tokenNumber,
+    status: 'CALLED',
+    counterId: counter._id,
+  };
+  emitQueueUpdated(counter.departmentId, eventPayload);
+  emitTicketUpdated(ticket._id, eventPayload);
   return ticket;
 };
 
@@ -87,6 +98,16 @@ const startServing = async ({ ticketId, staffUser }) => {
     performedBy: staffUser._id,
     counterId: ticket.counterId._id,
   });
+  const eventPayload = {
+    eventType: 'QUEUE_SERVING',
+    departmentId: ticket.departmentId,
+    ticketId: ticket._id,
+    tokenNumber: ticket.tokenNumber,
+    status: 'SERVING',
+    counterId: ticket.counterId._id,
+  };
+  emitQueueUpdated(ticket.departmentId, eventPayload);
+  emitTicketUpdated(ticket._id, eventPayload);
   return ticket;
 };
 
@@ -104,6 +125,16 @@ const completeTicket = async ({ ticketId, staffUser }) => {
     performedBy: staffUser._id,
     counterId: ticket.counterId._id,
   });
+  const eventPayload = {
+    eventType: 'QUEUE_COMPLETED',
+    departmentId: ticket.departmentId,
+    ticketId: ticket._id,
+    tokenNumber: ticket.tokenNumber,
+    status: 'COMPLETED',
+    counterId: ticket.counterId._id,
+  };
+  emitQueueUpdated(ticket.departmentId, eventPayload);
+  emitTicketUpdated(ticket._id, eventPayload);
   return ticket;
 };
 
