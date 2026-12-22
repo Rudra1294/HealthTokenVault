@@ -1,7 +1,7 @@
 import api from './api.js';
 
-const getDepartments = async () => {
-  const response = await api.get('/departments');
+const getDepartments = async (params = {}) => {
+  const response = await api.get('/departments', { params });
   return response.data.data;
 };
 

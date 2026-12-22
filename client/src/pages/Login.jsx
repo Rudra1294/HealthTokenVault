@@ -96,6 +96,9 @@ const Login = () => {
         <p className="mt-6 text-center text-sm text-slate-600">
           New to HealthTokenVault? <Link to="/register" className="font-semibold text-primary hover:underline">Create an account</Link>
         </p>
+        <Link to="/display" className="mt-4 block text-center text-sm font-semibold text-primary hover:underline">
+          View Public Display Board
+        </Link>
       </section>
     </main>
   );

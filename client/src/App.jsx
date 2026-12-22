@@ -14,6 +14,11 @@ import ReceptionDashboard from './pages/reception/ReceptionDashboard.jsx';
 import RegisterWalkIn from './pages/reception/RegisterWalkIn.jsx';
 import StaffLayout from './layouts/StaffLayout.jsx';
 import CounterDashboard from './pages/staff/CounterDashboard.jsx';
+import PatientLayout from './layouts/PatientLayout.jsx';
+import JoinQueue from './pages/patient/JoinQueue.jsx';
+import MyToken from './pages/patient/MyToken.jsx';
+import QueueStatus from './pages/patient/QueueStatus.jsx';
+import PublicDisplay from './pages/display/PublicDisplay.jsx';
 
 const roleHomeRoutes = {
   PATIENT: '/patient',
@@ -62,25 +67,18 @@ const RoleHome = ({ title }) => {
   );
 };
 
-const PublicDisplay = () => (
-  <main className="flex min-h-screen items-center justify-center bg-background px-5 py-10 text-secondary">
-    <section className="w-full max-w-xl rounded-2xl border border-slate-200 bg-cards p-8 text-center shadow-sm sm:p-10">
-      <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary">HealthTokenVault</p>
-      <h1 className="mt-3 text-3xl font-bold">Public display</h1>
-      <p className="mt-3 text-slate-600">Queue display will be available here.</p>
-      <Link to="/login" className="mt-6 inline-block font-semibold text-primary hover:underline">Staff sign in</Link>
-    </section>
-  </main>
-);
-
 const AppRoutes = () => (
   <Routes>
     <Route path="/" element={<Navigate to="/login" replace />} />
     <Route path="/login" element={<Login />} />
     <Route path="/register" element={<Register />} />
     <Route path="/display" element={<PublicDisplay />} />
-    <Route element={<ProtectedRoute />}>
-      <Route path="/patient" element={<RoleHome title="Patient dashboard" />} />
+    <Route element={<ProtectedRoute allowedRoles={['PATIENT']} />}>
+      <Route element={<PatientLayout />}>
+        <Route path="/patient" element={<JoinQueue />} />
+        <Route path="/patient/my-token" element={<MyToken />} />
+        <Route path="/patient/status" element={<QueueStatus />} />
+      </Route>
     </Route>
     <Route element={<ProtectedRoute allowedRoles={['RECEPTIONIST', 'ADMIN']} />}>
       <Route element={<ReceptionLayout />}>
