@@ -3,13 +3,15 @@ import rateLimit from 'express-rate-limit';
 import authMiddleware from '../middleware/authMiddleware.js';
 import authorizeRoles from '../middleware/roleMiddleware.js';
 import validateMiddleware from '../middleware/validateMiddleware.js';
-import { ticketSchema } from '../validators/ticketValidator.js';
+import { recallTicketSchema, ticketSchema } from '../validators/ticketValidator.js';
 import {
   cancelTicket,
   createTicket,
   getMyTickets,
   getTicketById,
   listTickets,
+  recallTicketHandler,
+  getTicketEvents,
 } from '../controllers/ticketController.js';
 
 const ticketRoutes = Router();
@@ -37,5 +39,18 @@ ticketRoutes.get('/my-tickets', authMiddleware, authorizeRoles('PATIENT'), getMy
 ticketRoutes.get('/', authMiddleware, authorizeRoles('STAFF', 'RECEPTIONIST', 'ADMIN'), listTickets);
 ticketRoutes.get('/:id', authMiddleware, getTicketById);
 ticketRoutes.patch('/:id/cancel', authMiddleware, authorizeRoles('PATIENT', 'RECEPTIONIST', 'ADMIN'), cancelTicket);
+ticketRoutes.patch(
+  '/:id/recall',
+  authMiddleware,
+  authorizeRoles('STAFF'),
+  validateMiddleware(recallTicketSchema),
+  recallTicketHandler,
+);
+ticketRoutes.get(
+  '/:id/events',
+  authMiddleware,
+  authorizeRoles('STAFF', 'RECEPTIONIST', 'ADMIN'),
+  getTicketEvents,
+);
 
 export default ticketRoutes;

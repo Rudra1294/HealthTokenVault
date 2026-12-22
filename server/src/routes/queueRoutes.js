@@ -2,13 +2,14 @@ import { Router } from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
 import authorizeRoles from '../middleware/roleMiddleware.js';
 import validateMiddleware from '../middleware/validateMiddleware.js';
-import { callNextSchema } from '../validators/queueValidator.js';
+import { callNextSchema, noShowSchema } from '../validators/queueValidator.js';
 import {
   callNext,
   completeTicket,
   getDepartmentQueue,
   getPublicQueueStatus,
   startTicket,
+  noShowTicket,
 } from '../controllers/queueController.js';
 
 const queueRoutes = Router();
@@ -38,6 +39,13 @@ queueRoutes.patch(
   authMiddleware,
   authorizeRoles('STAFF'),
   completeTicket,
+);
+queueRoutes.patch(
+  '/:ticketId/no-show',
+  authMiddleware,
+  authorizeRoles('STAFF'),
+  validateMiddleware(noShowSchema),
+  noShowTicket,
 );
 
 export default queueRoutes;

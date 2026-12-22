@@ -7,6 +7,10 @@ const departmentFields = {
   code: z.string().trim().toUpperCase().regex(/^[A-Z]{2,5}$/, 'Code must contain 2–5 uppercase letters.'),
   description: z.string().trim().optional(),
   averageServiceTime: z.number().positive('Average service time must be positive.').optional(),
+  noShowGraceMinutes: z.number().int('No-show grace period must be a whole number.')
+    .min(0, 'No-show grace period cannot be negative.')
+    .max(60, 'No-show grace period cannot exceed 60 minutes.')
+    .optional(),
   openingTime: timeSchema.optional(),
   closingTime: timeSchema.optional(),
   isActive: z.boolean().optional(),

@@ -4,6 +4,7 @@ import QueueEvent from '../models/QueueEvent.js';
 import Counter from '../models/Counter.js';
 import { generateToken, getTodayQueueDate } from '../services/tokenService.js';
 import { emitQueueUpdated, emitTicketUpdated } from '../config/socket.js';
+import { recallTicket } from '../services/queueService.js';
 
 const withCurrentQueueDetails = async (ticket) => {
   const ticketData = ticket.toObject();
@@ -199,4 +200,50 @@ const cancelTicket = async (req, res, next) => {
   }
 };
 
-export { createTicket, getMyTickets, getTicketById, listTickets, cancelTicket };
+const recallTicketHandler = async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      res.status(400).json({ success: false, message: 'Invalid ticket ID.', data: null });
+      return;
+    }
+    const ticket = await recallTicket({
+      ticketId: req.params.id,
+      staffUser: req.user,
+      counterId: req.body.counterId,
+      remarks: req.body.remarks,
+    });
+    res.status(200).json({
+      success: true,
+      message: 'Ticket recalled successfully.',
+      data: ticket,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getTicketEvents = async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      res.status(400).json({ success: false, message: 'Invalid ticket ID.', data: null });
+      return;
+    }
+    if (!await Ticket.exists({ _id: req.params.id })) {
+      res.status(404).json({ success: false, message: 'Ticket not found.', data: null });
+      return;
+    }
+    const events = await QueueEvent.find({ ticketId: req.params.id })
+      .populate('performedBy', 'name role')
+      .populate('counterId', 'counterName counterNumber')
+      .sort({ createdAt: 1 });
+    res.status(200).json({
+      success: true,
+      message: 'Ticket events retrieved successfully.',
+      data: events,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export { createTicket, getMyTickets, getTicketById, listTickets, cancelTicket, recallTicketHandler, getTicketEvents };

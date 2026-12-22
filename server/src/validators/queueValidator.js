@@ -7,3 +7,7 @@ export const callNextSchema = z.object({
     'Counter ID must be a valid ObjectId.',
   ),
 }).strict();
+
+export const noShowSchema = z.object({
+  remarks: z.string().trim().max(200, 'Remarks cannot exceed 200 characters.').optional(),
+}).strict();

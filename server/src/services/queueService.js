@@ -1,6 +1,7 @@
 import Counter from '../models/Counter.js';
 import Ticket from '../models/Ticket.js';
 import QueueEvent from '../models/QueueEvent.js';
+import Department from '../models/Department.js';
 import { getTodayQueueDate } from './tokenService.js';
 import { emitQueueUpdated, emitTicketUpdated } from '../config/socket.js';
 
@@ -26,7 +27,7 @@ const callNextPatient = async ({ counterId, staffUser }) => {
   const busyTicket = await Ticket.exists({
     counterId: counter._id,
     queueDate,
-    status: { $in: ['CALLED', 'SERVING'] },
+    status: { $in: ['CALLED', 'RECALLED', 'SERVING'] },
   });
   if (busyTicket) throw queueError(409, 'Counter is currently busy.');
 
@@ -85,15 +86,29 @@ const verifyOwnedTicket = async (ticketId, staffUser, requiredStatus) => {
   return ticket;
 };
 
+const verifyOwnedActiveTicket = async (ticketId, staffUser, allowedStatuses) => {
+  const ticket = await Ticket.findById(ticketId).populate('counterId');
+  if (!ticket) throw queueError(404, 'Ticket not found.');
+  if (!allowedStatuses.includes(ticket.status)) {
+    throw queueError(409, `Ticket must be ${allowedStatuses.join(' or ')} before this action.`);
+  }
+  if (!ticket.counterId) throw queueError(403, 'Ticket is not assigned to a counter.');
+  if (ticket.counterId.assignedStaffId?.toString() !== staffUser._id.toString()) {
+    throw queueError(403, 'You are not assigned to this ticket counter.');
+  }
+  return ticket;
+};
+
 const startServing = async ({ ticketId, staffUser }) => {
-  const ticket = await verifyOwnedTicket(ticketId, staffUser, 'CALLED');
+  const ticket = await verifyOwnedActiveTicket(ticketId, staffUser, ['CALLED', 'RECALLED']);
+  const previousStatus = ticket.status;
   ticket.status = 'SERVING';
   ticket.servingAt = new Date();
   await ticket.save();
   await QueueEvent.create({
     ticketId: ticket._id,
     eventType: 'QUEUE_SERVING',
-    previousStatus: 'CALLED',
+    previousStatus,
     newStatus: 'SERVING',
     performedBy: staffUser._id,
     counterId: ticket.counterId._id,
@@ -138,4 +153,120 @@ const completeTicket = async ({ ticketId, staffUser }) => {
   return ticket;
 };
 
-export { callNextPatient, startServing, completeTicket };
+const markNoShow = async ({ ticketId, staffUser, remarks }) => {
+  const ticket = await verifyOwnedActiveTicket(ticketId, staffUser, ['CALLED', 'RECALLED']);
+  if (!ticket.calledAt) {
+    throw queueError(409, 'No-show grace period is active. 1 second remaining.');
+  }
+  const department = await Department.findById(ticket.departmentId).select('noShowGraceMinutes');
+  const graceMinutes = department?.noShowGraceMinutes ?? 2;
+  const elapsedMs = Date.now() - new Date(ticket.calledAt).getTime();
+  const graceMs = graceMinutes * 60 * 1000;
+  if (!ticket.calledAt || elapsedMs < graceMs) {
+    const remainingMs = ticket.calledAt ? graceMs - elapsedMs : graceMs;
+    const remainingSeconds = Math.max(1, Math.ceil(remainingMs / 1000));
+    throw queueError(
+      409,
+      `No-show grace period is active. ${remainingSeconds} second${remainingSeconds === 1 ? '' : 's'} remaining.`,
+    );
+  }
+
+  const previousStatus = ticket.status;
+  ticket.status = 'NO_SHOW';
+  await ticket.save();
+  await QueueEvent.create({
+    ticketId: ticket._id,
+    eventType: 'TICKET_NO_SHOW',
+    previousStatus,
+    newStatus: 'NO_SHOW',
+    performedBy: staffUser._id,
+    counterId: ticket.counterId._id,
+    remarks,
+  });
+  const eventPayload = {
+    eventType: 'TICKET_NO_SHOW',
+    departmentId: ticket.departmentId,
+    ticketId: ticket._id,
+    tokenNumber: ticket.tokenNumber,
+    status: 'NO_SHOW',
+    counterId: ticket.counterId._id,
+  };
+  emitQueueUpdated(ticket.departmentId, eventPayload);
+  emitTicketUpdated(ticket._id, eventPayload);
+  return ticket;
+};
+
+const recallTicket = async ({ ticketId, staffUser, counterId, remarks }) => {
+  const staffUserId = staffUser._id;
+  let counter;
+
+  if (counterId) {
+    counter = await Counter.findById(counterId);
+    if (!counter) throw queueError(404, 'Counter not found.');
+  } else {
+    counter = await Counter.findOne({
+      assignedStaffId: staffUserId,
+      isActive: true,
+    });
+  }
+
+  if (!counter) throw queueError(404, 'Assigned active counter not found.');
+  if (!counter.isActive) throw queueError(409, 'Counter is not active.');
+  if (counter.assignedStaffId?.toString() !== staffUserId.toString()) {
+    throw queueError(403, 'You are not assigned to this counter.');
+  }
+
+  const ticket = await Ticket.findById(ticketId);
+  if (!ticket) throw queueError(404, 'Ticket not found.');
+  if (ticket.departmentId.toString() !== counter.departmentId.toString()) {
+    throw queueError(403, 'Ticket does not belong to this counter department.');
+  }
+  if (ticket.queueDate !== getTodayQueueDate()) {
+    throw queueError(409, 'Tickets from past days cannot be recalled.');
+  }
+
+  const previousStatus = ticket.status;
+  if (ticket.status === 'CALLED') {
+    if (ticket.counterId?.toString() !== counter._id.toString()) {
+      throw queueError(403, 'Ticket is not assigned to this counter.');
+    }
+    ticket.status = 'RECALLED';
+    ticket.calledAt = new Date();
+  } else if (ticket.status === 'NO_SHOW') {
+    const busyTicket = await Ticket.exists({
+      counterId: counter._id,
+      queueDate: getTodayQueueDate(),
+      status: { $in: ['CALLED', 'RECALLED', 'SERVING'] },
+    });
+    if (busyTicket) throw queueError(409, 'Counter is currently busy.');
+    ticket.status = 'RECALLED';
+    ticket.counterId = counter._id;
+    ticket.calledAt = new Date();
+  } else {
+    throw queueError(409, `Cannot recall a ticket with status ${ticket.status}.`);
+  }
+
+  await ticket.save();
+  await QueueEvent.create({
+    ticketId: ticket._id,
+    eventType: 'TICKET_RECALLED',
+    previousStatus,
+    newStatus: 'RECALLED',
+    performedBy: staffUserId,
+    counterId: counter._id,
+    remarks,
+  });
+  const eventPayload = {
+    eventType: 'TICKET_RECALLED',
+    departmentId: counter.departmentId,
+    ticketId: ticket._id,
+    tokenNumber: ticket.tokenNumber,
+    status: 'RECALLED',
+    counterId: counter._id,
+  };
+  emitQueueUpdated(counter.departmentId, eventPayload);
+  emitTicketUpdated(ticket._id, eventPayload);
+  return ticket;
+};
+
+export { callNextPatient, startServing, completeTicket, markNoShow, recallTicket };

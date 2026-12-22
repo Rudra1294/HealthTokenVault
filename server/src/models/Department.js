@@ -21,6 +21,12 @@ const departmentSchema = new mongoose.Schema({
     type: Number,
     default: 10,
   },
+  noShowGraceMinutes: {
+    type: Number,
+    default: 2,
+    min: 0,
+    max: 60,
+  },
   isActive: {
     type: Boolean,
     default: true,

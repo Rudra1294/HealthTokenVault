@@ -17,3 +17,11 @@ export const ticketSchema = z.object({
   .transform((val) => (val === "" ? undefined : val)),
   entryMethod: z.enum(['ONLINE', 'RECEPTION', 'KIOSK']).optional(),
 }).strict();
+
+export const recallTicketSchema = z.object({
+  counterId: z.string().refine(
+    (value) => mongoose.isValidObjectId(value),
+    'Counter ID must be a valid ObjectId.',
+  ).optional(),
+  remarks: z.string().trim().max(200, 'Remarks cannot exceed 200 characters.').optional(),
+}).strict();

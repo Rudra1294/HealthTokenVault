@@ -6,6 +6,7 @@ import {
   callNextPatient,
   startServing,
   completeTicket as completeTicketService,
+  markNoShow,
 } from '../services/queueService.js';
 import { getTodayQueueDate } from '../services/tokenService.js';
 
@@ -15,7 +16,8 @@ const getDepartmentQueue = async (req, res, next) => {
       res.status(400).json({ success: false, message: 'Invalid department ID.', data: null });
       return;
     }
-    if (!await Department.exists({ _id: req.params.departmentId })) {
+    const department = await Department.findById(req.params.departmentId).lean();
+    if (!department) {
       res.status(404).json({ success: false, message: 'Department not found.', data: null });
       return;
     }
@@ -25,6 +27,7 @@ const getDepartmentQueue = async (req, res, next) => {
       departmentId: req.params.departmentId,
       queueDate,
     })
+      .populate('departmentId', 'name code noShowGraceMinutes')
       .populate('counterId', 'counterName counterNumber')
       .sort({ sequenceNumber: 1 });
 
@@ -55,7 +58,7 @@ const getPublicQueueStatus = async (req, res, next) => {
       Ticket.find({
         departmentId: req.params.departmentId,
         queueDate,
-        status: { $in: ['CALLED', 'SERVING'] },
+        status: { $in: ['CALLED', 'RECALLED', 'SERVING'] },
       })
         .select('tokenNumber status calledAt servingAt counterId')
         .populate('counterId', 'counterName counterNumber')
@@ -132,6 +135,7 @@ const getPublicQueueStatus = async (req, res, next) => {
           isActive: department.isActive,
           acceptingTokens: department.acceptingTokens,
           averageServiceTime: department.averageServiceTime,
+          noShowGraceMinutes: department.noShowGraceMinutes ?? 2,
         },
         nowServing,
         recentlyCalled: recentlyCalledSafe,
@@ -201,4 +205,25 @@ const completeTicket = async (req, res, next) => {
   }
 };
 
-export { getDepartmentQueue, getPublicQueueStatus, callNext, startTicket, completeTicket };
+const noShowTicket = async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.ticketId)) {
+      res.status(400).json({ success: false, message: 'Invalid ticket ID.', data: null });
+      return;
+    }
+    const ticket = await markNoShow({
+      ticketId: req.params.ticketId,
+      staffUser: req.user,
+      remarks: req.body.remarks,
+    });
+    res.status(200).json({
+      success: true,
+      message: 'Ticket marked as no-show successfully.',
+      data: ticket,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export { getDepartmentQueue, getPublicQueueStatus, callNext, startTicket, completeTicket, noShowTicket };
