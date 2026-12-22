@@ -1,10 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Printer, RefreshCw, Search } from 'lucide-react';
 import StatusBadge from '../../components/tokens/StatusBadge.jsx';
 import PrintableTokenCard from '../../components/tokens/PrintableTokenCard.jsx';
 import { getDepartments } from '../../services/departmentService.js';
 import { cancelTicket, getTickets } from '../../services/ticketService.js';
 import { getDepartmentQueue } from '../../services/queueService.js';
+import LiveStatusBadge from '../../components/common/LiveStatusBadge.jsx';
+import useSocketConnection from '../../hooks/useSocketConnection.js';
+import {
+  getSocket,
+  joinDepartmentRoom,
+  leaveDepartmentRoom,
+} from '../../services/socketService.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -16,6 +23,7 @@ const ReceptionDashboard = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [printedTicket, setPrintedTicket] = useState(null);
+  const socketStatus = useSocketConnection();
 
   useEffect(() => {
     getDepartments()
@@ -23,7 +31,7 @@ const ReceptionDashboard = () => {
       .catch((requestError) => setError(requestError.response?.data?.message || 'Unable to load departments.'));
   }, []);
 
-  const loadQueue = async (id = departmentId) => {
+  const loadQueue = useCallback(async (id = departmentId) => {
     setLoading(true);
     setError('');
     try {
@@ -37,11 +45,28 @@ const ReceptionDashboard = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [departmentId]);
 
   useEffect(() => {
     loadQueue('');
   }, []);
+
+  useEffect(() => {
+    if (!departmentId) return undefined;
+
+    joinDepartmentRoom(departmentId);
+    const socket = getSocket();
+    const handleQueueUpdate = () => loadQueue(departmentId);
+    const handleCounterUpdate = () => loadQueue(departmentId);
+    socket.on('queue:updated', handleQueueUpdate);
+    socket.on('counter:updated', handleCounterUpdate);
+
+    return () => {
+      socket.off('queue:updated', handleQueueUpdate);
+      socket.off('counter:updated', handleCounterUpdate);
+      leaveDepartmentRoom(departmentId);
+    };
+  }, [departmentId, loadQueue]);
 
   const filteredTickets = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -90,6 +115,7 @@ const ReceptionDashboard = () => {
               <h1 className="mt-2 text-2xl font-bold">Active queues</h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <LiveStatusBadge status={socketStatus} />
               <select value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); loadQueue(event.target.value); }} className="rounded-lg border border-slate-300 bg-cards px-3 py-2.5 text-sm outline-none focus:border-primary">
                 <option value="">All departments</option>
                 {departments.map((department) => <option key={department._id} value={department._id}>{department.name}</option>)}

@@ -5,6 +5,15 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { getCounters, toggleCounterAvailability } from '../../services/counterService.js';
 import { getDepartmentQueue, callNextPatient, startServing, completeTicket } from '../../services/queueService.js';
 import { getTickets } from '../../services/ticketService.js';
+import LiveStatusBadge from '../../components/common/LiveStatusBadge.jsx';
+import useSocketConnection from '../../hooks/useSocketConnection.js';
+import {
+  getSocket,
+  joinCounterRoom,
+  joinDepartmentRoom,
+  leaveCounterRoom,
+  leaveDepartmentRoom,
+} from '../../services/socketService.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -16,6 +25,7 @@ const CounterDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState('');
   const [error, setError] = useState('');
+  const socketStatus = useSocketConnection();
 
   const load = async () => {
     setLoading(true);
@@ -47,6 +57,27 @@ const CounterDashboard = () => {
   useEffect(() => {
     if (user) load();
   }, [user]);
+
+  useEffect(() => {
+    if (!counter) return undefined;
+    const departmentId = counter.departmentId?._id || counter.departmentId;
+    if (!departmentId) return undefined;
+
+    joinDepartmentRoom(departmentId);
+    joinCounterRoom(counter._id);
+    const socket = getSocket();
+    const handleQueueUpdate = () => load();
+    const handleCounterUpdate = () => load();
+    socket.on('queue:updated', handleQueueUpdate);
+    socket.on('counter:updated', handleCounterUpdate);
+
+    return () => {
+      socket.off('queue:updated', handleQueueUpdate);
+      socket.off('counter:updated', handleCounterUpdate);
+      leaveDepartmentRoom(departmentId);
+      leaveCounterRoom(counter._id);
+    };
+  }, [counter]);
 
   const waiting = useMemo(
     () => queue.filter((ticket) => ticket.status === 'WAITING').sort((a, b) => a.sequenceNumber - b.sequenceNumber),
@@ -101,9 +132,12 @@ const CounterDashboard = () => {
           <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary">{counter.departmentId?.name}</p>
           <h1 className="mt-2 text-2xl font-bold">{counter.counterName} · Counter {counter.counterNumber}</h1>
         </div>
-        <button type="button" onClick={toggleAvailability} disabled={Boolean(actionLoading)} className={`rounded-full px-4 py-2 text-sm font-semibold ${counter.isAvailable ? 'bg-success/10 text-success' : 'bg-slate-100 text-slate-500'}`}>
-          {counter.isAvailable ? 'Available · Pause' : 'Paused · Make available'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <LiveStatusBadge status={socketStatus} />
+          <button type="button" onClick={toggleAvailability} disabled={Boolean(actionLoading)} className={`rounded-full px-4 py-2 text-sm font-semibold ${counter.isAvailable ? 'bg-success/10 text-success' : 'bg-slate-100 text-slate-500'}`}>
+            {counter.isAvailable ? 'Available · Pause' : 'Paused · Make available'}
+          </button>
+        </div>
       </div>
 
       {error && <p className="mt-5 rounded-lg bg-error/10 px-4 py-3 text-sm text-error" role="alert">{error}</p>}
