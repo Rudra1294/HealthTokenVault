@@ -4,6 +4,11 @@ import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
 import ProtectedRoute from './routes/ProtectedRoute.jsx';
+import AdminLayout from './layouts/AdminLayout.jsx';
+import AdminDashboard from './pages/admin/AdminDashboard.jsx';
+import Departments from './pages/admin/Departments.jsx';
+import Counters from './pages/admin/Counters.jsx';
+import StaffManagement from './pages/admin/StaffManagement.jsx';
 
 const roleHomeRoutes = {
   PATIENT: '/patient',
@@ -73,7 +78,14 @@ const AppRoutes = () => (
       <Route path="/patient" element={<RoleHome title="Patient dashboard" />} />
       <Route path="/reception" element={<RoleHome title="Reception dashboard" />} />
       <Route path="/staff" element={<RoleHome title="Staff dashboard" />} />
-      <Route path="/admin" element={<RoleHome title="Admin dashboard" />} />
+    </Route>
+    <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+      <Route element={<AdminLayout />}>
+        <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/admin/departments" element={<Departments />} />
+        <Route path="/admin/counters" element={<Counters />} />
+        <Route path="/admin/staff" element={<StaffManagement />} />
+      </Route>
     </Route>
     <Route path="*" element={<Navigate to="/login" replace />} />
   </Routes>
