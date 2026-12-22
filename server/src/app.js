@@ -8,6 +8,8 @@ import authRoutes from './routes/authRoutes.js';
 import departmentRoutes from './routes/departmentRoutes.js';
 import counterRoutes from './routes/counterRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import ticketRoutes from './routes/ticketRoutes.js';
+import queueRoutes from './routes/queueRoutes.js';
 
 dotenv.config();
 
@@ -21,6 +23,8 @@ app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/departments', departmentRoutes);
 app.use('/api/v1/counters', counterRoutes);
 app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/tickets', ticketRoutes);
+app.use('/api/v1/queues', queueRoutes);
 
 app.get('/api/v1/health', (req, res) => {
   res.status(200).json({
