@@ -54,7 +54,13 @@ const createTicket = async (req, res, next) => {
 
 const getMyTickets = async (req, res, next) => {
   try {
-    const tickets = await Ticket.find({ patientId: req.user._id })
+    const userId = req.user?._id || req.user?.id;
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required.', data: null });
+      return;
+    }
+
+    const tickets = await Ticket.find({ patientId: userId })
       .populate('departmentId', 'name code averageServiceTime')
       .populate('counterId', 'counterName counterNumber')
       .sort({ createdAt: -1 });

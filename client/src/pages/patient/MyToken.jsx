@@ -42,7 +42,8 @@ const MyToken = () => {
       const selected = tickets.find((ticket) => ticket._id === location.state.ticketId);
       if (selected) return selected;
     }
-    return tickets.find((ticket) => activeStatuses.includes(ticket.status));
+    return tickets.find((ticket) => activeStatuses.includes(ticket.status))
+      || tickets.find((ticket) => ticket.status === 'COMPLETED');
   }, [tickets, location.state]);
 
   useEffect(() => {

@@ -26,10 +26,12 @@ let department;
 let patientA;
 let patientB;
 let staff;
+let receptionist;
 let counter;
 let patientAToken;
 let patientBToken;
 let staffToken;
+let receptionistToken;
 
 const tokenFor = (user) => jwt.sign(
   { userId: user._id.toString() },
@@ -40,7 +42,7 @@ const tokenFor = (user) => jwt.sign(
 const authorized = (token, method, path) => request(app)[method](path)
   .set('Authorization', `Bearer ${token}`);
 
-const createTicket = (token, patientName) => authorized(
+const createTicket = (token, patientName, entryMethod) => authorized(
   token,
   'post',
   '/api/v1/tickets',
@@ -48,6 +50,7 @@ const createTicket = (token, patientName) => authorized(
   departmentId: department._id.toString(),
   patientName,
   patientPhone: '5550123',
+  ...(entryMethod ? { entryMethod } : {}),
 });
 
 describe('Public display and patient queue tracking', () => {
@@ -60,10 +63,11 @@ describe('Public display and patient queue tracking', () => {
     }
 
     await mongoose.connect(testDatabaseUri);
-    [patientA, patientB, staff] = await User.create([
+    [patientA, patientB, staff, receptionist] = await User.create([
       { name: 'Public Patient A', email: `${prefix}patient-a@example.test`, password: 'unused', role: 'PATIENT' },
       { name: 'Public Patient B', email: `${prefix}patient-b@example.test`, password: 'unused', role: 'PATIENT' },
       { name: 'Public Staff', email: `${prefix}staff@example.test`, password: 'unused', role: 'STAFF' },
+      { name: 'Public Receptionist', email: `${prefix}reception@example.test`, password: 'unused', role: 'RECEPTIONIST' },
     ]);
     department = await Department.create({
       name: `${prefix}department`,
@@ -80,6 +84,7 @@ describe('Public display and patient queue tracking', () => {
     patientAToken = tokenFor(patientA);
     patientBToken = tokenFor(patientB);
     staffToken = tokenFor(staff);
+    receptionistToken = tokenFor(receptionist);
   });
 
   beforeEach(async () => {
@@ -109,6 +114,7 @@ describe('Public display and patient queue tracking', () => {
         `${prefix}patient-a@example.test`,
         `${prefix}patient-b@example.test`,
         `${prefix}staff@example.test`,
+        `${prefix}reception@example.test`,
       ] } });
       await mongoose.disconnect();
     }
@@ -235,5 +241,54 @@ describe('Public display and patient queue tracking', () => {
     expect(singleTicket.status).toBe(200);
     expect(singleTicket.body.data.queuePosition).toBe(1);
     expect(singleTicket.body.data.departmentId.averageServiceTime).toBe(10);
+  });
+
+  it('returns only Patient A’s completed ticket, excluding walk-ins and Patient B tickets', async () => {
+    const patientATicket = await createTicket(patientAToken, 'Owned Patient A');
+    expect(patientATicket.status).toBe(201);
+    expect(patientATicket.body.data.patientId).toBe(patientA._id.toString());
+
+    const called = await authorized(
+      staffToken,
+      'post',
+      '/api/v1/queues/call-next',
+    ).send({ counterId: counter._id.toString() });
+    expect(called.status).toBe(200);
+    const started = await authorized(
+      staffToken,
+      'patch',
+      `/api/v1/queues/${patientATicket.body.data._id}/start`,
+    ).send({});
+    expect(started.status).toBe(200);
+    const completed = await authorized(
+      staffToken,
+      'patch',
+      `/api/v1/queues/${patientATicket.body.data._id}/complete`,
+    ).send({});
+    expect(completed.status).toBe(200);
+
+    const walkInTicket = await createTicket(
+      receptionistToken,
+      'Reception Walk-In',
+      'RECEPTION',
+    );
+    expect(walkInTicket.status).toBe(201);
+    expect(walkInTicket.body.data.patientId).toBeNull();
+
+    const patientBTicket = await createTicket(patientBToken, 'Owned Patient B');
+    expect(patientBTicket.status).toBe(201);
+    expect(patientBTicket.body.data.patientId).toBe(patientB._id.toString());
+
+    const response = await authorized(
+      patientAToken,
+      'get',
+      '/api/v1/tickets/my-tickets',
+    );
+    expect(response.status).toBe(200);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0]._id).toBe(patientATicket.body.data._id);
+    expect(response.body.data[0].status).toBe('COMPLETED');
+    expect(response.body.data.map((ticket) => ticket._id)).not.toContain(walkInTicket.body.data._id);
+    expect(response.body.data.map((ticket) => ticket._id)).not.toContain(patientBTicket.body.data._id);
   });
 });

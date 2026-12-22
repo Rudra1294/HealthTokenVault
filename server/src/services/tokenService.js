@@ -19,6 +19,8 @@ const serviceError = (statusCode, message) => {
   return error;
 };
 
+const getUserId = (user) => user?._id || user?.id || null;
+
 const generateToken = async ({ departmentId, patientName, patientPhone, entryMethod, user }) => {
   const department = await Department.findById(departmentId);
   if (!department) throw serviceError(404, 'Department not found.');
@@ -47,12 +49,13 @@ const generateToken = async ({ departmentId, patientName, patientPhone, entryMet
   const estimatedWaitMinutes = Math.round(
     (patientsAhead * department.averageServiceTime) / Math.max(activeCounters, 1),
   );
+  const userId = getUserId(user);
 
   const ticket = await Ticket.create({
     tokenNumber: `${department.code}-${String(sequenceNumber).padStart(3, '0')}`,
     sequenceNumber,
     queueDate,
-    patientId: user?.role === 'PATIENT' ? user._id : null,
+    patientId: user?.role === 'PATIENT' ? userId : null,
     patientName,
     patientPhone,
     departmentId: department._id,
@@ -66,7 +69,7 @@ const generateToken = async ({ departmentId, patientName, patientPhone, entryMet
     eventType: 'TOKEN_GENERATED',
     previousStatus: null,
     newStatus: 'WAITING',
-    performedBy: user?._id,
+    performedBy: userId,
   });
 
   const ticketDetails = ticket.toObject();
