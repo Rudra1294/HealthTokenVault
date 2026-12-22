@@ -9,6 +9,11 @@ import AdminDashboard from './pages/admin/AdminDashboard.jsx';
 import Departments from './pages/admin/Departments.jsx';
 import Counters from './pages/admin/Counters.jsx';
 import StaffManagement from './pages/admin/StaffManagement.jsx';
+import ReceptionLayout from './layouts/ReceptionLayout.jsx';
+import ReceptionDashboard from './pages/reception/ReceptionDashboard.jsx';
+import RegisterWalkIn from './pages/reception/RegisterWalkIn.jsx';
+import StaffLayout from './layouts/StaffLayout.jsx';
+import CounterDashboard from './pages/staff/CounterDashboard.jsx';
 
 const roleHomeRoutes = {
   PATIENT: '/patient',
@@ -76,8 +81,17 @@ const AppRoutes = () => (
     <Route path="/display" element={<PublicDisplay />} />
     <Route element={<ProtectedRoute />}>
       <Route path="/patient" element={<RoleHome title="Patient dashboard" />} />
-      <Route path="/reception" element={<RoleHome title="Reception dashboard" />} />
-      <Route path="/staff" element={<RoleHome title="Staff dashboard" />} />
+    </Route>
+    <Route element={<ProtectedRoute allowedRoles={['RECEPTIONIST', 'ADMIN']} />}>
+      <Route element={<ReceptionLayout />}>
+        <Route path="/reception" element={<ReceptionDashboard />} />
+        <Route path="/reception/walk-in" element={<RegisterWalkIn />} />
+      </Route>
+    </Route>
+    <Route element={<ProtectedRoute allowedRoles={['STAFF']} />}>
+      <Route element={<StaffLayout />}>
+        <Route path="/staff" element={<CounterDashboard />} />
+      </Route>
     </Route>
     <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
       <Route element={<AdminLayout />}>
