@@ -9,3 +9,8 @@
 - **How Code0 helped:** Planned and implemented `tokenService.js` (atomic `QueueSequence` `$inc`), `queueService.js` (atomic `findOneAndUpdate` for FIFO `call-next`), `QueueEvent` audit logging, and Vitest/Supertest concurrency tests.
 - **What I independently verified:** Ran `npm test` against MongoDB Atlas (`healthtokenvault_test`) to verify 5 parallel token requests produced unique sequential numbers and 2 parallel `call-next` requests from separate counters never claimed the same patient; confirmed public queue status hides patient PII.
 - **Final outcome:** Race-condition-free queue engine passing all automated integration and concurrency tests.
+
+## Activity 3: Real-Time Socket.IO Room Synchronization & Privacy Audit (Phase 6)
+- **How Code0 helped:** Mapped queue mutation flows across `tokenService.js`, `queueService.js`, and `counterController.js`, implemented room-based Socket.IO broadcasts (`department:<id>`, `counter:<id>`, `ticket:<id>`) with safe no-op handling for Supertest, and wired auto-reconnecting listeners into Reception and Staff dashboards.
+- **What I independently verified:** Ran `socket.test.js`, tested live multi-window sync between Reception and Staff dashboards, verified graceful disconnect/reconnect behavior when restarting the server, and inspected Chrome DevTools WebSocket frames to confirm zero patient PII is transmitted.
+- **Final outcome:** Sub-second real-time queue synchronization across connected clients with MongoDB preserved as the single source of truth.

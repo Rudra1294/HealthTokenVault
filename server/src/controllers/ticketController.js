@@ -1,8 +1,40 @@
 import mongoose from 'mongoose';
 import Ticket from '../models/Ticket.js';
 import QueueEvent from '../models/QueueEvent.js';
-import { generateToken } from '../services/tokenService.js';
+import Counter from '../models/Counter.js';
+import { generateToken, getTodayQueueDate } from '../services/tokenService.js';
 import { emitQueueUpdated, emitTicketUpdated } from '../config/socket.js';
+
+const withCurrentQueueDetails = async (ticket) => {
+  const ticketData = ticket.toObject();
+  if (ticket.status !== 'WAITING') {
+    return { ...ticketData, queuePosition: 0 };
+  }
+
+  const queueDate = getTodayQueueDate();
+  const [patientsAhead, activeCounters] = await Promise.all([
+    Ticket.countDocuments({
+      departmentId: ticket.departmentId._id,
+      queueDate,
+      status: 'WAITING',
+      sequenceNumber: { $lt: ticket.sequenceNumber },
+    }),
+    Counter.countDocuments({
+      departmentId: ticket.departmentId._id,
+      isActive: true,
+      isAvailable: true,
+    }),
+  ]);
+  const averageServiceTime = ticket.departmentId.averageServiceTime;
+
+  return {
+    ...ticketData,
+    queuePosition: patientsAhead + 1,
+    estimatedWaitMinutes: Math.round(
+      (patientsAhead * averageServiceTime) / Math.max(activeCounters, 1),
+    ),
+  };
+};
 
 const createTicket = async (req, res, next) => {
   try {
@@ -23,13 +55,14 @@ const createTicket = async (req, res, next) => {
 const getMyTickets = async (req, res, next) => {
   try {
     const tickets = await Ticket.find({ patientId: req.user._id })
-      .populate('departmentId', 'name code')
+      .populate('departmentId', 'name code averageServiceTime')
       .populate('counterId', 'counterName counterNumber')
       .sort({ createdAt: -1 });
+    const ticketDetails = await Promise.all(tickets.map(withCurrentQueueDetails));
     res.status(200).json({
       success: true,
       message: 'Your tickets retrieved successfully.',
-      data: tickets,
+      data: ticketDetails,
     });
   } catch (error) {
     next(error);
@@ -44,7 +77,7 @@ const getTicketById = async (req, res, next) => {
     }
 
     const ticket = await Ticket.findById(req.params.id)
-      .populate('departmentId', 'name code')
+      .populate('departmentId', 'name code averageServiceTime')
       .populate('counterId', 'counterName counterNumber');
     if (!ticket) {
       res.status(404).json({ success: false, message: 'Ticket not found.', data: null });
@@ -60,10 +93,11 @@ const getTicketById = async (req, res, next) => {
       return;
     }
 
+    const ticketDetails = await withCurrentQueueDetails(ticket);
     res.status(200).json({
       success: true,
       message: 'Ticket retrieved successfully.',
-      data: ticket,
+      data: ticketDetails,
     });
   } catch (error) {
     next(error);

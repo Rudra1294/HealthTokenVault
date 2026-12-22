@@ -214,19 +214,42 @@ describe('Token generation and atomic queue engine', () => {
     );
     expect(forbidden.status).toBe(403);
 
+    const called = await authorized(
+      staffAToken,
+      'post',
+      '/api/v1/queues/call-next',
+    ).send({ counterId: counterA._id.toString() });
+    expect(called.status).toBe(200);
+
     const status = await request(app).get(`/api/v1/queues/${department._id}/status`);
     expect(status.status).toBe(200);
-    expect(status.body.data.tickets.length).toBeGreaterThan(0);
-    for (const ticket of status.body.data.tickets) {
+    expect(status.body.data.department).toMatchObject({
+      _id: department._id.toString(),
+      name: department.name,
+      code: department.code,
+      isActive: true,
+      acceptingTokens: true,
+      averageServiceTime: 10,
+    });
+    expect(status.body.data.nowServing).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        tokenNumber: called.body.data.tokenNumber,
+        status: 'CALLED',
+        counter: {
+          counterName: counterA.counterName,
+          counterNumber: counterA.counterNumber,
+        },
+      }),
+    ]));
+    expect(status.body.data.recentlyCalled.length).toBeGreaterThan(0);
+    expect(status.body.data.waitingCount).toBeGreaterThan(0);
+    expect(status.body.data.activeCounters).toBe(2);
+    expect(typeof status.body.data.estimatedWaitMinutes).toBe('number');
+
+    for (const ticket of [...status.body.data.nowServing, ...status.body.data.recentlyCalled]) {
       expect(ticket).not.toHaveProperty('patientName');
       expect(ticket).not.toHaveProperty('patientPhone');
-      expect(Object.keys(ticket).sort()).toEqual([
-        'counterName',
-        'counterNumber',
-        'estimatedWaitMinutes',
-        'status',
-        'tokenNumber',
-      ]);
+      expect(ticket).not.toHaveProperty('patientId');
     }
   });
 });

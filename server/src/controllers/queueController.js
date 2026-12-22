@@ -44,37 +44,100 @@ const getPublicQueueStatus = async (req, res, next) => {
       res.status(400).json({ success: false, message: 'Invalid department ID.', data: null });
       return;
     }
-    if (!await Department.exists({ _id: req.params.departmentId })) {
+    const department = await Department.findById(req.params.departmentId).lean();
+    if (!department) {
       res.status(404).json({ success: false, message: 'Department not found.', data: null });
       return;
     }
 
     const queueDate = getTodayQueueDate();
-    const tickets = await Ticket.find({
+    const [activeTickets, calledTickets, completedTickets, activeCounters] = await Promise.all([
+      Ticket.find({
+        departmentId: req.params.departmentId,
+        queueDate,
+        status: { $in: ['CALLED', 'SERVING'] },
+      })
+        .select('tokenNumber status calledAt servingAt counterId')
+        .populate('counterId', 'counterName counterNumber')
+        .sort({ calledAt: -1, servingAt: -1 })
+        .lean(),
+      Ticket.find({
+        departmentId: req.params.departmentId,
+        queueDate,
+        status: 'CALLED',
+      })
+        .select('tokenNumber status calledAt completedAt counterId')
+        .populate('counterId', 'counterName counterNumber')
+        .sort({ calledAt: -1 })
+        .limit(5)
+        .lean(),
+      Ticket.find({
+        departmentId: req.params.departmentId,
+        queueDate,
+        status: 'COMPLETED',
+      })
+        .select('tokenNumber status calledAt completedAt counterId')
+        .populate('counterId', 'counterName counterNumber')
+        .sort({ completedAt: -1 })
+        .limit(5)
+        .lean(),
+      Counter.countDocuments({
+        departmentId: req.params.departmentId,
+        isActive: true,
+        isAvailable: true,
+      }),
+    ]);
+    const recentlyCalled = [...calledTickets, ...completedTickets]
+      .sort((a, b) => (
+        new Date(b.completedAt || b.calledAt || 0) - new Date(a.completedAt || a.calledAt || 0)
+      ))
+      .slice(0, 5);
+    const waitingCount = await Ticket.countDocuments({
       departmentId: req.params.departmentId,
       queueDate,
-      status: { $in: ['WAITING', 'CALLED', 'SERVING'] },
-    })
-      .select('tokenNumber status estimatedWaitMinutes counterId')
-      .populate('counterId', 'counterName counterNumber')
-      .sort({ sequenceNumber: 1 })
-      .lean();
+      status: 'WAITING',
+    });
+    const estimatedWaitMinutes = Math.round(
+      (waitingCount * department.averageServiceTime) / Math.max(activeCounters, 1),
+    );
 
-    const waitingCount = tickets.filter((ticket) => ticket.status === 'WAITING').length;
-    const safeTickets = tickets.map((ticket) => ({
+    const nowServing = activeTickets.map((ticket) => ({
       tokenNumber: ticket.tokenNumber,
       status: ticket.status,
-      counterNumber: ticket.counterId?.counterNumber || null,
-      counterName: ticket.counterId?.counterName || null,
-      estimatedWaitMinutes: ticket.estimatedWaitMinutes ?? null,
+      calledAt: ticket.calledAt || null,
+      servingAt: ticket.servingAt || null,
+      counter: ticket.counterId ? {
+        counterName: ticket.counterId.counterName,
+        counterNumber: ticket.counterId.counterNumber,
+      } : null,
+    }));
+    const recentlyCalledSafe = recentlyCalled.map((ticket) => ({
+      tokenNumber: ticket.tokenNumber,
+      status: ticket.status,
+      counter: ticket.counterId ? {
+        counterName: ticket.counterId.counterName,
+        counterNumber: ticket.counterId.counterNumber,
+      } : null,
+      calledAt: ticket.calledAt || null,
     }));
 
     res.status(200).json({
       success: true,
       message: 'Public queue status retrieved successfully.',
       data: {
-        tickets: safeTickets,
+        department: {
+          _id: department._id,
+          name: department.name,
+          code: department.code,
+          isActive: department.isActive,
+          acceptingTokens: department.acceptingTokens,
+          averageServiceTime: department.averageServiceTime,
+        },
+        nowServing,
+        recentlyCalled: recentlyCalledSafe,
         waitingCount,
+        activeCounters,
+        estimatedWaitMinutes,
       },
     });
   } catch (error) {
