@@ -47,10 +47,7 @@ const seedUsers = async () => {
     );
   }
 
-  console.info('Development-only HealthTokenVault demo credentials:');
-  for (const { email, password, role } of demoUsers) {
-    console.info(`${role}: ${email} / ${password}`);
-  }
+  console.info('Development-only HealthTokenVault demo users seeded.');
 };
 
 seedUsers()

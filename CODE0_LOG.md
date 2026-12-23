@@ -19,3 +19,8 @@
 - **How Code0 helped:** Extended the backend state machine in `queueService.js` to enforce admin-configurable grace periods, `CALLED -> NO_SHOW -> RECALLED` transitions, `QueueEvent` audit logging, and live countdown/recall UI across Staff, Reception, Patient, and Public Display views.
 - **What I independently verified:** Ran `noShowRecall.test.js` to confirm premature no-show rejections (`409`), busy-counter recall blocks (`409`), and RBAC enforcement (`403`); manually verified the live countdown, Socket.IO recall broadcast, and complete event audit trail in the Reception History view.
 - **Final outcome:** Fully auditable no-show and recall workflow with zero silent queue mutations.
+
+## Activity 5: Queue Analytics Aggregation, Recharts Dashboard & Patient Notifications (Phase 9)
+- **How Code0 helped:** Built `analyticsService.js` and the 4 Admin `/api/v1/dashboard/*` endpoints, created `notificationService.js` with duplicate-safe `TURN_APPROACHING` triggers and Socket.IO `notification:new` delivery, and wired Recharts charts and browser notifications on the frontend.
+- **What I independently verified:** Ran `analyticsAndNotifications.test.js` against deterministic ticket timestamps to verify KPI math and RBAC (`403` for non-admins); manually verified live `TURN_APPROACHING` / `TOKEN_CALLED` browser alerts and matching Recharts metrics on `/admin`.
+- **Final outcome:** Verified real-time analytics and notification pipeline completing all 7 application modules.

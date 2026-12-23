@@ -1,5 +1,13 @@
-node_modules/
+**/node_modules/
 .env
+server/.env
+client/.env
+.env.*
+!/.env.example
+!server/.env.example
+!client/.env.example
+server/dist/
+client/dist/
 dist/
 build/
 coverage/
