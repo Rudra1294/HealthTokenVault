@@ -4,6 +4,7 @@ import QueueEvent from '../models/QueueEvent.js';
 import Department from '../models/Department.js';
 import { getTodayQueueDate } from './tokenService.js';
 import { emitQueueUpdated, emitTicketUpdated } from '../config/socket.js';
+import { notifyTicketEvent, notifyApproachingTurns } from './notificationService.js';
 
 const queueError = (statusCode, message) => {
   const error = new Error(message);
@@ -70,6 +71,20 @@ const callNextPatient = async ({ counterId, staffUser }) => {
   };
   emitQueueUpdated(counter.departmentId, eventPayload);
   emitTicketUpdated(ticket._id, eventPayload);
+  try {
+    await notifyTicketEvent({
+      ticket,
+      type: 'TOKEN_CALLED',
+      message: `Token ${ticket.tokenNumber} is called to ${counter.counterName}, Counter ${counter.counterNumber}.`,
+    });
+    await notifyApproachingTurns({
+      departmentId: counter.departmentId,
+      queueDate,
+      threshold: 2,
+    });
+  } catch (notificationError) {
+    console.error(`Call-next notifications failed: ${notificationError.message}`);
+  }
   return ticket;
 };
 
@@ -123,6 +138,15 @@ const startServing = async ({ ticketId, staffUser }) => {
   };
   emitQueueUpdated(ticket.departmentId, eventPayload);
   emitTicketUpdated(ticket._id, eventPayload);
+  try {
+    await notifyTicketEvent({
+      ticket,
+      type: 'TOKEN_COMPLETED',
+      message: `Token ${ticket.tokenNumber} has completed service.`,
+    });
+  } catch (notificationError) {
+    console.error(`TOKEN_COMPLETED notification failed: ${notificationError.message}`);
+  }
   return ticket;
 };
 
@@ -266,6 +290,15 @@ const recallTicket = async ({ ticketId, staffUser, counterId, remarks }) => {
   };
   emitQueueUpdated(counter.departmentId, eventPayload);
   emitTicketUpdated(ticket._id, eventPayload);
+  try {
+    await notifyTicketEvent({
+      ticket,
+      type: 'TOKEN_CALLED',
+      message: `Token ${ticket.tokenNumber} was recalled to ${counter.counterName}, Counter ${counter.counterNumber}.`,
+    });
+  } catch (notificationError) {
+    console.error(`Recall notification failed: ${notificationError.message}`);
+  }
   return ticket;
 };
 

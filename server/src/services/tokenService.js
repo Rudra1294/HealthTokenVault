@@ -4,6 +4,7 @@ import Ticket from '../models/Ticket.js';
 import Counter from '../models/Counter.js';
 import QueueEvent from '../models/QueueEvent.js';
 import { emitQueueUpdated, emitTicketUpdated } from '../config/socket.js';
+import { notifyTicketEvent } from './notificationService.js';
 
 const getTodayQueueDate = () => {
   const now = new Date();
@@ -83,6 +84,15 @@ const generateToken = async ({ departmentId, patientName, patientPhone, entryMet
   };
   emitQueueUpdated(department._id, eventPayload);
   emitTicketUpdated(ticket._id, eventPayload);
+  try {
+    await notifyTicketEvent({
+      ticket,
+      type: 'TOKEN_GENERATED',
+      message: `Token ${ticket.tokenNumber} was generated successfully.`,
+    });
+  } catch (notificationError) {
+    console.error(`TOKEN_GENERATED notification failed: ${notificationError.message}`);
+  }
 
   return {
     ...ticketDetails,

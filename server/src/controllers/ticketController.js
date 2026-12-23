@@ -5,6 +5,7 @@ import Counter from '../models/Counter.js';
 import { generateToken, getTodayQueueDate } from '../services/tokenService.js';
 import { emitQueueUpdated, emitTicketUpdated } from '../config/socket.js';
 import { recallTicket } from '../services/queueService.js';
+import { notifyTicketEvent } from '../services/notificationService.js';
 
 const withCurrentQueueDetails = async (ticket) => {
   const ticketData = ticket.toObject();
@@ -189,6 +190,15 @@ const cancelTicket = async (req, res, next) => {
     };
     emitQueueUpdated(ticket.departmentId, eventPayload);
     emitTicketUpdated(ticket._id, eventPayload);
+    try {
+      await notifyTicketEvent({
+        ticket,
+        type: 'TOKEN_CANCELLED',
+        message: `Token ${ticket.tokenNumber} was cancelled.`,
+      });
+    } catch (notificationError) {
+      console.error(`TOKEN_CANCELLED notification failed: ${notificationError.message}`);
+    }
 
     res.status(200).json({
       success: true,

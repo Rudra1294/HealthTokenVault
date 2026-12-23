@@ -88,10 +88,23 @@ const emitCounterUpdated = (departmentId, counterId, payload) => {
   io.to(`counter:${counterId}`).emit('counter:updated', safe);
 };
 
+const emitTicketNotification = (ticketId, payload) => {
+  if (!io) return;
+  io.to(`ticket:${ticketId}`).emit('notification:new', {
+    notificationId: payload.notificationId?.toString?.() || null,
+    ticketId: ticketId?.toString?.() || null,
+    tokenNumber: payload.tokenNumber ?? null,
+    type: payload.type ?? null,
+    message: payload.message ?? null,
+    createdAt: payload.createdAt ?? new Date().toISOString(),
+  });
+};
+
 export {
   initSocket,
   getIO,
   emitQueueUpdated,
   emitTicketUpdated,
   emitCounterUpdated,
+  emitTicketNotification,
 };

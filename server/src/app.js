@@ -10,6 +10,8 @@ import counterRoutes from './routes/counterRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import ticketRoutes from './routes/ticketRoutes.js';
 import queueRoutes from './routes/queueRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
 
 dotenv.config();
 
@@ -25,6 +27,8 @@ app.use('/api/v1/counters', counterRoutes);
 app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/tickets', ticketRoutes);
 app.use('/api/v1/queues', queueRoutes);
+app.use('/api/v1/dashboard', dashboardRoutes);
+app.use('/api/v1/notifications', notificationRoutes);
 
 app.get('/api/v1/health', (req, res) => {
   res.status(200).json({
