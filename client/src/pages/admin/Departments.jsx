@@ -12,6 +12,7 @@ const emptyForm = {
   code: '',
   description: '',
   averageServiceTime: 10,
+  noShowGraceMinutes: 2,
   openingTime: '09:00',
   closingTime: '17:00',
 };
@@ -42,7 +43,12 @@ const Departments = () => {
     event.preventDefault();
     setError('');
     try {
-      const payload = { ...form, code: form.code.toUpperCase(), averageServiceTime: Number(form.averageServiceTime) };
+      const payload = {
+        ...form,
+        code: form.code.toUpperCase(),
+        averageServiceTime: Number(form.averageServiceTime),
+        noShowGraceMinutes: Number(form.noShowGraceMinutes),
+      };
       if (editingId) await updateDepartment(editingId, payload);
       else await createDepartment(payload);
       setForm(emptyForm);
@@ -60,6 +66,7 @@ const Departments = () => {
       code: department.code,
       description: department.description || '',
       averageServiceTime: department.averageServiceTime,
+      noShowGraceMinutes: department.noShowGraceMinutes ?? 2,
       openingTime: department.openingTime || '09:00',
       closingTime: department.closingTime || '17:00',
     });
@@ -91,6 +98,7 @@ const Departments = () => {
                 <th className="px-4 py-3">Department</th>
                 <th className="px-4 py-3">Code</th>
                 <th className="px-4 py-3">Service time</th>
+                <th className="px-4 py-3">No-show grace</th>
                 <th className="px-4 py-3">Hours</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Actions</th>
@@ -102,6 +110,7 @@ const Departments = () => {
                   <td className="px-4 py-4 font-semibold">{department.name}</td>
                   <td className="px-4 py-4"><span className="rounded-md bg-primary/10 px-2 py-1 font-bold text-primary">{department.code}</span></td>
                   <td className="px-4 py-4">{department.averageServiceTime} min</td>
+                  <td className="px-4 py-4">{department.noShowGraceMinutes ?? 2} min</td>
                   <td className="px-4 py-4">{department.openingTime || '—'}–{department.closingTime || '—'}</td>
                   <td className="px-4 py-4">
                     <div className="flex flex-wrap gap-2">
@@ -132,12 +141,22 @@ const Departments = () => {
               ['name', 'Name', 'text'],
               ['code', 'Code', 'text'],
               ['averageServiceTime', 'Average service time (min)', 'number'],
+              ['noShowGraceMinutes', 'No-Show Grace Period (minutes)', 'number'],
               ['openingTime', 'Opening time', 'time'],
               ['closingTime', 'Closing time', 'time'],
             ].map(([field, label, type]) => (
               <div key={field}>
                 <label htmlFor={field} className="mb-1.5 block text-sm font-medium">{label}</label>
-                <input id={field} type={type} required={field !== 'description'} value={form[field]} onChange={(event) => setForm((current) => ({ ...current, [field]: event.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
+                <input
+                  id={field}
+                  type={type}
+                  min={field === 'noShowGraceMinutes' ? 0 : undefined}
+                  max={field === 'noShowGraceMinutes' ? 60 : undefined}
+                  required={field !== 'description'}
+                  value={form[field]}
+                  onChange={(event) => setForm((current) => ({ ...current, [field]: event.target.value }))}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
               </div>
             ))}
             <div>

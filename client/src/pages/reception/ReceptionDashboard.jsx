@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Printer, RefreshCw, Search } from 'lucide-react';
+import { History, Printer, RefreshCw, Search } from 'lucide-react';
 import StatusBadge from '../../components/tokens/StatusBadge.jsx';
 import PrintableTokenCard from '../../components/tokens/PrintableTokenCard.jsx';
 import { getDepartments } from '../../services/departmentService.js';
-import { cancelTicket, getTickets } from '../../services/ticketService.js';
+import { cancelTicket, getTicketEvents, getTickets } from '../../services/ticketService.js';
 import { getDepartmentQueue } from '../../services/queueService.js';
 import LiveStatusBadge from '../../components/common/LiveStatusBadge.jsx';
 import useSocketConnection from '../../hooks/useSocketConnection.js';
@@ -23,6 +23,10 @@ const ReceptionDashboard = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [printedTicket, setPrintedTicket] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [historyTicket, setHistoryTicket] = useState(null);
+  const [historyEvents, setHistoryEvents] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const socketStatus = useSocketConnection();
 
   useEffect(() => {
@@ -72,12 +76,14 @@ const ReceptionDashboard = () => {
     const term = search.trim().toLowerCase();
     return [...tickets]
       .filter((ticket) => !term || ticket.tokenNumber?.toLowerCase().includes(term))
+      .filter((ticket) => !statusFilter || ticket.status === statusFilter)
       .sort((a, b) => (a.sequenceNumber || 0) - (b.sequenceNumber || 0));
-  }, [tickets, search]);
+  }, [tickets, search, statusFilter]);
 
   const counts = useMemo(() => ({
     waiting: tickets.filter((ticket) => ticket.status === 'WAITING').length,
-    active: tickets.filter((ticket) => ['CALLED', 'SERVING'].includes(ticket.status)).length,
+    active: tickets.filter((ticket) => ['CALLED', 'RECALLED', 'SERVING'].includes(ticket.status)).length,
+    noShow: tickets.filter((ticket) => ticket.status === 'NO_SHOW').length,
     completed: tickets.filter((ticket) => ticket.status === 'COMPLETED').length,
   }), [tickets]);
 
@@ -97,6 +103,20 @@ const ReceptionDashboard = () => {
       ...ticket,
       departmentName: ticket.departmentId?.name,
     });
+  };
+
+  const openHistory = async (ticket) => {
+    setHistoryTicket(ticket);
+    setHistoryEvents([]);
+    setHistoryLoading(true);
+    setError('');
+    try {
+      setHistoryEvents(await getTicketEvents(ticket._id));
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to load ticket history.');
+    } finally {
+      setHistoryLoading(false);
+    }
   };
 
   return (
@@ -128,17 +148,32 @@ const ReceptionDashboard = () => {
 
           {error && <p className="mt-5 rounded-lg bg-error/10 px-4 py-3 text-sm text-error" role="alert">{error}</p>}
 
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <article className="rounded-xl border border-slate-200 bg-cards p-4"><p className="text-2xl font-bold">{counts.waiting}</p><p className="text-sm text-slate-500">Waiting</p></article>
             <article className="rounded-xl border border-slate-200 bg-cards p-4"><p className="text-2xl font-bold">{counts.active}</p><p className="text-sm text-slate-500">Called / serving</p></article>
+            <article className="rounded-xl border border-slate-200 bg-cards p-4"><p className="text-2xl font-bold text-error">{counts.noShow}</p><p className="text-sm text-slate-500">No-show</p></article>
             <article className="rounded-xl border border-slate-200 bg-cards p-4"><p className="text-2xl font-bold">{counts.completed}</p><p className="text-sm text-slate-500">Completed today</p></article>
           </div>
 
-          <div className="mt-6">
+          <div className="mt-6 flex flex-wrap gap-3">
             <label className="relative block max-w-md">
               <Search aria-hidden="true" size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by token number" className="w-full rounded-lg border border-slate-300 bg-cards py-2.5 pl-9 pr-3 text-sm outline-none focus:border-primary" />
             </label>
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="rounded-lg border border-slate-300 bg-cards px-3 py-2.5 text-sm outline-none focus:border-primary"
+            >
+              <option value="">All statuses</option>
+              <option value="WAITING">Waiting</option>
+              <option value="CALLED">Called</option>
+              <option value="RECALLED">Recalled</option>
+              <option value="SERVING">Serving</option>
+              <option value="NO_SHOW">No-show</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="CANCELLED">Cancelled</option>
+            </select>
           </div>
 
           <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-cards">
@@ -165,6 +200,9 @@ const ReceptionDashboard = () => {
                         {ticket.status === 'WAITING' && (
                           <button type="button" onClick={() => handleCancel(ticket)} className="rounded-lg border border-error/30 px-3 py-1.5 text-xs font-semibold text-error">Cancel</button>
                         )}
+                        <button type="button" onClick={() => openHistory(ticket)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold">
+                          <History aria-hidden="true" size={14} /> History
+                        </button>
                         <button type="button" onClick={() => openPrintable(ticket)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold">
                           <Printer aria-hidden="true" size={14} /> Ticket
                         </button>
@@ -177,6 +215,46 @@ const ReceptionDashboard = () => {
             {!loading && filteredTickets.length === 0 && <p className="p-6 text-center text-sm text-slate-500">No tickets found.</p>}
           </div>
         </>
+      )}
+      {historyTicket && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-secondary/40 p-4" role="dialog" aria-modal="true" aria-labelledby="history-title">
+          <section className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-200 bg-cards p-5 shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-primary">Ticket history</p>
+                <h2 id="history-title" className="mt-1 text-xl font-bold">{historyTicket.tokenNumber}</h2>
+              </div>
+              <button type="button" onClick={() => setHistoryTicket(null)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">
+                Close
+              </button>
+            </div>
+            {historyLoading ? (
+              <p className="mt-5 text-sm text-slate-500" role="status">Loading audit trail…</p>
+            ) : (
+              <ol className="mt-5 space-y-3">
+                {historyEvents.map((event) => (
+                  <li key={event._id} className="rounded-lg border border-slate-200 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="font-semibold">{event.eventType}</p>
+                      <time className="text-xs text-slate-500">
+                        {event.createdAt ? new Date(event.createdAt).toLocaleString() : '—'}
+                      </time>
+                    </div>
+                    <p className="mt-2 text-sm text-slate-600">
+                      {event.previousStatus || '—'} → {event.newStatus || '—'}
+                    </p>
+                    {(event.performedBy?.name || event.counterId?.counterName || event.remarks) && (
+                      <p className="mt-2 text-xs text-slate-500">
+                        {[event.performedBy?.name, event.counterId?.counterName, event.remarks].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                  </li>
+                ))}
+                {historyEvents.length === 0 && <p className="py-6 text-center text-sm text-slate-500">No audit events found.</p>}
+              </ol>
+            )}
+          </section>
+        </div>
       )}
     </main>
   );

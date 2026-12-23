@@ -25,10 +25,16 @@ const completeTicket = async (ticketId) => {
   return response.data.data;
 };
 
+const markNoShow = async (ticketId, remarks) => {
+  const response = await api.patch(`/queues/${ticketId}/no-show`, { remarks });
+  return response.data.data;
+};
+
 export {
   getDepartmentQueue,
   getPublicQueueStatus,
   callNextPatient,
   startServing,
   completeTicket,
+  markNoShow,
 };

@@ -25,4 +25,22 @@ const cancelTicket = async (id) => {
   return response.data.data;
 };
 
-export { createTicket, getTickets, getTicketById, getMyTickets, cancelTicket };
+const recallTicket = async (id, data) => {
+  const response = await api.patch(`/tickets/${id}/recall`, data);
+  return response.data.data;
+};
+
+const getTicketEvents = async (id) => {
+  const response = await api.get(`/tickets/${id}/events`);
+  return response.data.data;
+};
+
+export {
+  createTicket,
+  getTickets,
+  getTicketById,
+  getMyTickets,
+  cancelTicket,
+  recallTicket,
+  getTicketEvents,
+};

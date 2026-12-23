@@ -37,7 +37,7 @@ const MyToken = () => {
   useEffect(() => { load(); }, []);
 
   const activeTicket = useMemo(() => {
-    const activeStatuses = ['WAITING', 'CALLED', 'SERVING'];
+    const activeStatuses = ['WAITING', 'CALLED', 'RECALLED', 'SERVING', 'NO_SHOW'];
     if (location.state?.ticketId) {
       const selected = tickets.find((ticket) => ticket._id === location.state.ticketId);
       if (selected) return selected;
@@ -129,6 +129,17 @@ const MyToken = () => {
           {currentlyServing && (
             <p className="mt-5 flex items-center gap-2 rounded-lg bg-primary/10 px-4 py-3 text-sm font-semibold text-primary">
               <Monitor aria-hidden="true" size={17} /> Now {currentlyServing.status.toLowerCase()}: {currentlyServing.tokenNumber}
+            </p>
+          )}
+          {activeTicket.status === 'RECALLED' && (
+            <p className="mt-5 flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm font-bold text-warning">
+              <MapPin aria-hidden="true" size={17} />
+              You have been recalled. Please proceed promptly to {activeTicket.counterId ? `Counter ${activeTicket.counterId.counterNumber}` : 'your assigned counter'}.
+            </p>
+          )}
+          {activeTicket.status === 'NO_SHOW' && (
+            <p className="mt-5 rounded-lg border border-error/30 bg-error/10 px-4 py-3 text-sm font-semibold text-error">
+              This ticket is marked NO_SHOW. Please check with reception or the staff at your department.
             </p>
           )}
           {activeTicket.status === 'WAITING' && (

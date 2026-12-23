@@ -3,8 +3,8 @@ import { RefreshCw } from 'lucide-react';
 import StatusBadge from '../../components/tokens/StatusBadge.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getCounters, toggleCounterAvailability } from '../../services/counterService.js';
-import { getDepartmentQueue, callNextPatient, startServing, completeTicket } from '../../services/queueService.js';
-import { getTickets } from '../../services/ticketService.js';
+import { getDepartmentQueue, callNextPatient, startServing, completeTicket, markNoShow } from '../../services/queueService.js';
+import { getTickets, recallTicket } from '../../services/ticketService.js';
 import LiveStatusBadge from '../../components/common/LiveStatusBadge.jsx';
 import useSocketConnection from '../../hooks/useSocketConnection.js';
 import {
@@ -22,9 +22,12 @@ const CounterDashboard = () => {
   const [counter, setCounter] = useState(null);
   const [queue, setQueue] = useState([]);
   const [recent, setRecent] = useState([]);
+  const [noShowTickets, setNoShowTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState('');
   const [error, setError] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [now, setNow] = useState(Date.now());
   const socketStatus = useSocketConnection();
 
   const load = async () => {
@@ -40,12 +43,14 @@ const CounterDashboard = () => {
 
       if (assigned?.departmentId?._id || assigned?.departmentId) {
         const departmentId = assigned.departmentId._id || assigned.departmentId;
-        const [departmentQueue, completedTickets] = await Promise.all([
+        const [departmentQueue, completedTickets, noShowQueue] = await Promise.all([
           getDepartmentQueue(departmentId),
           getTickets({ departmentId, queueDate: today(), status: 'COMPLETED' }),
+          getTickets({ departmentId, queueDate: today(), status: 'NO_SHOW' }),
         ]);
         setQueue(departmentQueue);
         setRecent(completedTickets.filter((ticket) => ticket.counterId?._id === assigned._id));
+        setNoShowTickets(noShowQueue);
       }
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to load your counter.');
@@ -57,6 +62,11 @@ const CounterDashboard = () => {
   useEffect(() => {
     if (user) load();
   }, [user]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!counter) return undefined;
@@ -84,9 +94,20 @@ const CounterDashboard = () => {
     [queue],
   );
   const activeTicket = useMemo(
-    () => queue.find((ticket) => ticket.counterId?._id === counter?._id && ['CALLED', 'SERVING'].includes(ticket.status)),
+    () => queue.find((ticket) => ticket.counterId?._id === counter?._id && ['CALLED', 'RECALLED', 'SERVING'].includes(ticket.status)),
     [queue, counter],
   );
+  const graceCountdown = useMemo(() => {
+    if (!activeTicket || !['CALLED', 'RECALLED'].includes(activeTicket.status) || !activeTicket.calledAt) return null;
+    const graceMinutes = activeTicket.departmentId?.noShowGraceMinutes ?? counter?.departmentId?.noShowGraceMinutes ?? 2;
+    const remainingMs = (graceMinutes * 60 * 1000) - (now - new Date(activeTicket.calledAt).getTime());
+    const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+    return {
+      seconds: remainingSeconds,
+      label: `${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}`,
+    };
+  }, [activeTicket, counter, now]);
+  const counterHasActiveTicket = Boolean(activeTicket);
 
   const runAction = async (actionName, action) => {
     setActionLoading(actionName);
@@ -154,10 +175,38 @@ const CounterDashboard = () => {
                 </div>
                 <StatusBadge status={activeTicket.status} />
               </div>
+              {graceCountdown && (
+                <div className="mt-5 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-warning">No-show grace countdown</p>
+                  <p className="mt-1 text-3xl font-black tabular-nums text-secondary" aria-live="polite">
+                    {graceCountdown.label}
+                  </p>
+                </div>
+              )}
               <div className="mt-5 flex flex-wrap gap-2">
-                {activeTicket.status === 'CALLED' && (
+                {['CALLED', 'RECALLED'].includes(activeTicket.status) && (
                   <button type="button" onClick={() => runAction('start', () => startServing(activeTicket._id))} disabled={Boolean(actionLoading)} className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white">
                     Start Serving
+                  </button>
+                )}
+                {activeTicket.status === 'CALLED' && (
+                  <button
+                    type="button"
+                    onClick={() => runAction('recall', () => recallTicket(activeTicket._id, { counterId: counter._id, remarks }).then(() => setRemarks('')))}
+                    disabled={Boolean(actionLoading)}
+                    className="rounded-lg border border-primary px-4 py-2.5 text-sm font-semibold text-primary"
+                  >
+                    Recall Again
+                  </button>
+                )}
+                {['CALLED', 'RECALLED'].includes(activeTicket.status) && (
+                  <button
+                    type="button"
+                    onClick={() => runAction('no-show', () => markNoShow(activeTicket._id, remarks).then(() => setRemarks('')))}
+                    disabled={Boolean(actionLoading) || (graceCountdown?.seconds ?? 0) > 0}
+                    className="rounded-lg border border-error/40 px-4 py-2.5 text-sm font-semibold text-error disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Mark No-Show
                   </button>
                 )}
                 {activeTicket.status === 'SERVING' && (
@@ -166,6 +215,21 @@ const CounterDashboard = () => {
                   </button>
                 )}
               </div>
+              {['CALLED', 'RECALLED'].includes(activeTicket.status) && (
+                <div className="mt-4">
+                  <label htmlFor="no-show-remarks" className="mb-1.5 block text-sm font-medium">Optional remarks</label>
+                  <input
+                    id="no-show-remarks"
+                    value={remarks}
+                    onChange={(event) => setRemarks(event.target.value)}
+                    placeholder="Reason or staff note"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  {graceCountdown?.seconds > 0 && (
+                    <p className="mt-2 text-xs text-slate-500">Mark No-Show will unlock when the countdown reaches 00:00.</p>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="mt-5 rounded-lg border border-dashed border-slate-300 p-6 text-center">
@@ -194,6 +258,40 @@ const CounterDashboard = () => {
           </div>
         </section>
       </div>
+
+      <section className="mt-5 rounded-xl border border-slate-200 bg-cards p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold">No-Show Queue</h2>
+            <p className="mt-1 text-xs text-slate-500">Today's no-show tickets for this department</p>
+          </div>
+          {counterHasActiveTicket && (
+            <p className="rounded-lg bg-warning/10 px-3 py-2 text-xs font-semibold text-warning">
+              Recall is unavailable while this counter has an active ticket.
+            </p>
+          )}
+        </div>
+        <div className="mt-4 divide-y divide-slate-100">
+          {noShowTickets.map((ticket) => (
+            <div key={ticket._id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div>
+                <p className="font-bold text-primary">{ticket.tokenNumber}</p>
+                <p className="text-sm text-slate-500">{ticket.patientName}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => runAction('recall-no-show', () => recallTicket(ticket._id, { counterId: counter._id, remarks }).then(() => setRemarks('')))}
+                disabled={Boolean(actionLoading) || counterHasActiveTicket}
+                title={counterHasActiveTicket ? 'Complete or clear the active ticket before recalling another patient.' : 'Recall this no-show ticket'}
+                className="rounded-lg border border-primary px-3 py-2 text-xs font-semibold text-primary disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Recall
+              </button>
+            </div>
+          ))}
+          {noShowTickets.length === 0 && <p className="py-6 text-center text-sm text-slate-500">No no-show tickets today.</p>}
+        </div>
+      </section>
 
       <section className="mt-5 rounded-xl border border-slate-200 bg-cards p-5">
         <h2 className="font-bold">Recent activity</h2>

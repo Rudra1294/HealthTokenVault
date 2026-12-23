@@ -103,14 +103,14 @@ const PublicDisplay = () => {
 
         <section className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {servingCards.map((ticket) => (
-            <article key={`${ticket.tokenNumber}-${ticket.status}`} className={`relative overflow-hidden rounded-2xl border p-6 ${ticket.status === 'CALLED' ? 'border-warning/70 bg-warning/10' : 'border-primary/70 bg-primary/10'}`}>
-              {ticket.status === 'CALLED' && <span className="absolute right-4 top-4 h-3 w-3 animate-pulse rounded-full bg-warning" aria-hidden="true" />}
+            <article key={`${ticket.tokenNumber}-${ticket.status}`} className={`relative overflow-hidden rounded-2xl border p-6 ${ticket.status === 'RECALLED' ? 'border-warning bg-warning/20 ring-2 ring-warning/40' : ticket.status === 'CALLED' ? 'border-warning/70 bg-warning/10' : 'border-primary/70 bg-primary/10'}`}>
+              {['CALLED', 'RECALLED'].includes(ticket.status) && <span className="absolute right-4 top-4 h-3 w-3 animate-pulse rounded-full bg-warning" aria-hidden="true" />}
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-slate-300">{ticket.departmentName} · {ticket.departmentCode}</p>
                   <p className="mt-3 text-6xl font-black tracking-tight">{ticket.tokenNumber}</p>
                 </div>
-                <span className={`rounded-full px-3 py-1 text-xs font-black ${ticket.status === 'CALLED' ? 'bg-warning text-secondary' : 'bg-primary text-white'}`}>{ticket.status}</span>
+                <span className={`rounded-full px-3 py-1 text-xs font-black ${ticket.status === 'RECALLED' ? 'bg-warning text-secondary ring-2 ring-warning/50' : ticket.status === 'CALLED' ? 'bg-warning text-secondary' : 'bg-primary text-white'}`}>{ticket.status}</span>
               </div>
               <p className="mt-5 text-lg font-bold">{ticket.counter?.counterName || 'Counter'} · {ticket.counter?.counterNumber ?? '—'}</p>
             </article>
@@ -126,7 +126,7 @@ const PublicDisplay = () => {
           <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-slate-400">Recently called</h2>
           <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
             {recentCards.map((ticket, index) => (
-              <article key={`${ticket.tokenNumber}-${index}`} className="min-w-48 rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+              <article key={`${ticket.tokenNumber}-${index}`} className={`min-w-48 rounded-xl border px-4 py-3 ${ticket.status === 'RECALLED' ? 'border-warning/70 bg-warning/15' : 'border-white/10 bg-white/5'}`}>
                 <p className="text-2xl font-black">{ticket.tokenNumber}</p>
                 <p className="mt-1 text-xs text-slate-400">{ticket.departmentName}</p>
                 <p className="mt-1 text-sm font-semibold">{ticket.status} · {ticket.counter?.counterName || 'Counter'} {ticket.counter?.counterNumber ?? ''}</p>
